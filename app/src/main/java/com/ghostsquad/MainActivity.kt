@@ -115,6 +115,9 @@ class MainActivity : ComponentActivity() {
 private fun GhostSquadApp(onSpeak: (String) -> Unit) {
     val captureContext = LocalContext.current
     var captureRunning by remember { mutableStateOf(false) }
+    // Declare these before the permission launcher: its callback reads their current values.
+    var voiceEnabled by remember { mutableStateOf(true) }
+    var language by remember { mutableStateOf("English") }
     val projectionManager = remember {
         captureContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
     }
@@ -134,8 +137,6 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
             captureRunning = true
         }
     }
-    var voiceEnabled by remember { mutableStateOf(true) }
-    var language by remember { mutableStateOf("English") }
     var selectedMode by remember { mutableStateOf(MarkType.ENEMY) }
     var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val marks = remember { mutableStateListOf<TacticalMark>() }
