@@ -1,9 +1,8 @@
 package com.ghostsquad
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.media.projection.MediaProjectionManager
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
@@ -11,11 +10,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,14 +41,19 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,48 +64,38 @@ private val Panel = Color(0xFF121C28)
 private val Cyan = Color(0xFF55D6E8)
 private val Muted = Color(0xFF9BAFBE)
 
+private enum class MarkType(val label: String, val color: Color) {
+    ENEMY("Enemy", Color(0xFFFF5964)),
+    COVER("Cover", Color(0xFF55D68B)),
+    DANGER("Unsafe", Color(0xFFFFC857))
+}
+private data class TacticalMark(val x: Float, val y: Float, val type: MarkType)
+
 class MainActivity : ComponentActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.language = Locale.getDefault()
         }
-
-        setContent {
-            GhostSquadApp(
-                onSpeak = ::speak,
-                onRequestCapture = ::requestCapturePermission
-            )
-        }
+        setContent { GhostSquadApp(onSpeak = ::speak) }
     }
 
     private fun speak(message: String) {
         if (ttsReady) {
-            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ghost-squad-alert")
-        } else {
-            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun requestCapturePermission() {
-        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        captureLauncher.launch(manager.createScreenCaptureIntent())
-    }
-
-    private val captureLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val message = if (result.resultCode == Activity.RESULT_OK) {
-                "Screen sharing permission granted. Live analysis module is not enabled in this build yet."
-            } else {
-                "Screen sharing was not enabled."
+            val locale = if (message.any { it.code in 0x0C00..0x0C7F }) Locale("te", "IN") else Locale.US
+            val result = tts?.setLanguage(locale)
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale.getDefault())
             }
+            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ghost-squad-voice")
+        } else {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
+    }
 
     override fun onDestroy() {
         tts?.stop()
@@ -108,20 +106,28 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun GhostSquadApp(
-    onSpeak: (String) -> Unit,
-    onRequestCapture: () -> Unit
-) {
+private fun GhostSquadApp(onSpeak: (String) -> Unit) {
     var voiceEnabled by remember { mutableStateOf(true) }
     var language by remember { mutableStateOf("English") }
+    var selectedMode by remember { mutableStateOf(MarkType.ENEMY) }
+    var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val marks = remember { mutableStateListOf<TacticalMark>() }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val stream = androidx.compose.ui.platform.LocalContext.current.contentResolver.openInputStream(uri)
+                screenshot = stream?.use { BitmapFactory.decodeStream(it) }
+                marks.clear()
+            } catch (_: Exception) {
+                screenshot = null
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Cyan,
-        secondary = Cyan,
-        background = Background,
-        surface = Panel,
-        onBackground = Color.White,
-        onSurface = Color.White
+        primary = Cyan, secondary = Cyan, background = Background,
+        surface = Panel, onBackground = Color.White, onSurface = Color.White
     )) {
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
             LazyColumn(
@@ -136,35 +142,76 @@ private fun GhostSquadApp(
                     Text("Your match. Your decisions. Smarter support.", color = Color.White, fontSize = 17.sp)
                 }
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.material3.Icon(Icons.Default.SportsEsports, null, tint = Cyan)
-                                Text("  ASSISTANT STATUS", color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("  TACTICAL SCREEN BOARD", color = Muted, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
-                            Text("Ready when you are", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                "This build provides voice coaching and a safe setup screen. Live game recognition is a future module.",
-                                color = Muted, fontSize = 13.sp
-                            )
-                            Button(onClick = onRequestCapture, modifier = Modifier.fillMaxWidth()) {
-                                Text("Enable screen analysis permission")
+                            Text("Import a BGMI screenshot", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("Tap the screenshot to place your own Enemy, Cover and Unsafe markers. This is a manual tactical annotation tool, not automatic enemy detection.", color = Muted, fontSize = 12.sp)
+                            Button(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Choose screenshot")
+                            }
+                            if (screenshot != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MarkType.values().forEach { type ->
+                                        if (selectedMode == type) Button(onClick = { selectedMode = type }) { Text(type.label) }
+                                        else OutlinedButton(onClick = { selectedMode = type }) { Text(type.label) }
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(
+                                        screenshot!!.width.toFloat() / screenshot!!.height.toFloat()
+                                    )
+                                ) {
+                                    Image(
+                                        bitmap = screenshot!!.asImageBitmap(),
+                                        contentDescription = "Selected gameplay screenshot",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.FillBounds
+                                    )
+                                    Canvas(
+                                        modifier = Modifier.fillMaxSize().pointerInput(selectedMode, screenshot) {
+                                            detectTapGestures { point ->
+                                                marks.add(TacticalMark(
+                                                    x = (point.x / size.width).coerceIn(0f, 1f),
+                                                    y = (point.y / size.height).coerceIn(0f, 1f),
+                                                    type = selectedMode
+                                                ))
+                                            }
+                                        }
+                                    ) {
+                                        marks.forEach { mark ->
+                                            val center = Offset(mark.x * size.width, mark.y * size.height)
+                                            drawCircle(mark.type.color, radius = 13.dp.toPx(), center = center)
+                                            drawCircle(Color.White, radius = 13.dp.toPx(), center = center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+                                        }
+                                    }
+                                }
+                                Text("Markers placed: ${marks.size}", color = Muted, fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { if (marks.isNotEmpty()) marks.removeAt(marks.lastIndex) }) { Text("Undo") }
+                                    OutlinedButton(onClick = { marks.clear() }) { Text("Clear") }
+                                }
+                                Button(
+                                    onClick = {
+                                        val enemies = marks.count { it.type == MarkType.ENEMY }
+                                        val covers = marks.count { it.type == MarkType.COVER }
+                                        val danger = marks.count { it.type == MarkType.DANGER }
+                                        onSpeak("Tactical board. $enemies enemy markers, $covers cover markers, $danger unsafe markers. Review your route and stay behind cover.")
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Read tactical summary") }
                             }
                         }
                     }
                 }
-                item {
-                    SectionTitle("COMBAT COACH")
-                }
+                item { SectionTitle("COMBAT COACH") }
                 item {
                     FeatureCard(
                         title = "Position & cover",
-                        description = "Get practical reminders to avoid exposed angles and use nearby cover.",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Shield, null, tint = Cyan) },
+                        description = "Use solid cover, avoid exposed angles and plan a safer route. Mark cover locations on your screenshot above.",
                         action = { onSpeak("Check your exposure. Prefer solid cover and avoid crossing open ground.") },
                         actionLabel = "Hear advice"
                     )
@@ -172,17 +219,15 @@ private fun GhostSquadApp(
                 item {
                     FeatureCard(
                         title = "Recoil practice",
-                        description = "Training guidance for controlled bursts, sensitivity testing and spray consistency.",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.MyLocation, null, tint = Cyan) },
-                        action = { onSpeak("Practice short controlled bursts. Review your sensitivity in training ground before changing it.") },
+                        description = "Practice controlled bursts, compare sensitivity settings and review spray consistency in training ground.",
+                        action = { onSpeak("Practice short controlled bursts. Test your sensitivity in training ground and change one setting at a time.") },
                         actionLabel = "Hear coaching"
                     )
                 }
                 item {
                     FeatureCard(
                         title = "Squad awareness",
-                        description = "Reminder prompts for communication, spacing and supporting teammates.",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Security, null, tint = Cyan) },
+                        description = "Coordinate spacing, communicate enemy callouts and support teammates before taking isolated fights.",
                         action = { onSpeak("Stay close enough to support your squad. Share enemy callouts clearly and avoid splitting without a plan.") },
                         actionLabel = "Hear reminder"
                     )
@@ -203,18 +248,15 @@ private fun GhostSquadApp(
                                 OutlinedButton(onClick = { language = "తెలుగు" }) { Text("తెలుగు") }
                             }
                             Text("Selected: $language", color = Muted, fontSize = 12.sp)
-                            Button(
-                                onClick = {
-                                    if (voiceEnabled) onSpeak(if (language == "తెలుగు") "ఘోస్ట్ స్క్వాడ్ సిద్ధంగా ఉంది. కవర్‌లో ఉండండి, మీ టీమ్‌తో కలిసి కదలండి." else "Ghost Squad is ready. Use cover and stay coordinated with your team.")
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Test voice") }
+                            Button(onClick = {
+                                if (voiceEnabled) onSpeak(if (language == "తెలుగు") "ఘోస్ట్ స్క్వాడ్ సిద్ధంగా ఉంది. కవర్‌లో ఉండండి, మీ టీమ్‌తో కలిసి కదలండి." else "Ghost Squad is ready. Use cover and stay coordinated with your team.")
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Test voice") }
                         }
                     }
                 }
                 item {
                     Text(
-                        "Privacy & fair play: no BGMI login, no game memory access, no automated aiming, firing or movement. Screen capture is user-initiated. No zero-ban-risk guarantee is possible for third-party overlays or capture tools.",
+                        "Privacy & fair play: no login, no BGMI credentials, no game memory access and no automated aiming, firing or movement. Screenshot annotation is manual and local. This version does not read live gameplay or detect enemies automatically.",
                         color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
@@ -231,18 +273,11 @@ private fun SectionTitle(title: String) {
 }
 
 @Composable
-private fun FeatureCard(
-    title: String,
-    description: String,
-    icon: @Composable () -> Unit,
-    action: () -> Unit,
-    actionLabel: String
-) {
+private fun FeatureCard(title: String, description: String, action: () -> Unit, actionLabel: String) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                icon()
-                Text("  $title", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
             Text(description, color = Muted, fontSize = 13.sp)
             OutlinedButton(onClick = action) { Text(actionLabel) }
