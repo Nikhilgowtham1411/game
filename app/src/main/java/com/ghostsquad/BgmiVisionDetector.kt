@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
 import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
 import java.io.File
 import java.net.URL
@@ -25,13 +24,7 @@ class BgmiVisionDetector(private val context: Context) {
             URL(MODEL_URL).openStream().use { input -> model.outputStream().use { output -> input.copyTo(output) } }
             check(sha256(model) == MODEL_SHA256) { "Detector model checksum mismatch" }
         }
-        val buffer = model.inputStream().channel.use { channel ->
-            channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, channel.size())
-        }
-        val base = BaseOptions.builder().setModelAssetBuffer(buffer).build()
-        val options = ObjectDetector.ObjectDetectorOptions.builder()
-            .setBaseOptions(base).setScoreThreshold(0.45f).setMaxResults(12).build()
-        detector = ObjectDetector.createFromOptions(context, options)
+        detector = ObjectDetector.createFromFile(context, model)
     }
 
     fun detect(bitmap: Bitmap, originalWidth: Int, originalHeight: Int): List<ScreenDetection> {
