@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.app.Activity
 import android.os.Build
+import android.provider.Settings
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -125,6 +126,7 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                 action = ScreenCaptureService.ACTION_START
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
+                putExtra(ScreenCaptureService.EXTRA_LANGUAGE, language)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) captureContext.startForegroundService(serviceIntent)
             else captureContext.startService(serviceIntent)
@@ -248,6 +250,18 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                                 else "Start Android's official screen-capture permission flow. Frames stay on this device.",
                                 color = Muted, fontSize = 12.sp
                             )
+                            OutlinedButton(
+                                onClick = {
+                                    if (!Settings.canDrawOverlays(captureContext)) {
+                                        val settingsIntent = Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:" + captureContext.packageName)
+                                        )
+                                        captureContext.startActivity(settingsIntent)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Grant marker overlay permission") }
                             Button(onClick = {
                                 if (!captureRunning) capturePermission.launch(projectionManager.createScreenCaptureIntent())
                                 else {
