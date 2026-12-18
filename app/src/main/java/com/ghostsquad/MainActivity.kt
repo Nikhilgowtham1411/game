@@ -246,7 +246,7 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("LIVE SCREEN CAPTURE", color = Cyan, fontWeight = FontWeight.Bold)
                             Text(
-                                if (captureRunning) "Screen capture is active locally. Enemy/cover AI is not active yet."
+                                if (captureRunning) "Live local analysis is active: generic person boxes and possible vehicle/bench cover boxes. BGMI-specific accuracy is not validated."
                                 else "Start Android's official screen-capture permission flow. Frames stay on this device.",
                                 color = Muted, fontSize = 12.sp
                             )
@@ -323,7 +323,7 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                 }
                 item {
                     Text(
-                        "Privacy & fair play: no login, no BGMI credentials, no game memory access and no automated aiming, firing or movement. Screenshot annotation is manual and local. This version does not read live gameplay or detect enemies automatically.",
+                        "Privacy & fair play: no login, no BGMI credentials, no game memory access and no automated aiming, firing or movement. Screenshot annotation is manual and local. Live frames are analyzed on-device with a generic COCO model. Red boxes mean possible person detections, not confirmed BGMI enemies; green boxes mean possible cover objects, not guaranteed safe cover.",
                         color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
