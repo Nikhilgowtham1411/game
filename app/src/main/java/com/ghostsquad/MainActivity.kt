@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
 
 private val Background = Color(0xFF080D14)
@@ -113,10 +114,11 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
     var screenshot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val marks = remember { mutableStateListOf<TacticalMark>() }
 
+    val context = LocalContext.current
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             try {
-                val stream = androidx.compose.ui.platform.LocalContext.current.contentResolver.openInputStream(uri)
+                val stream = context.contentResolver.openInputStream(uri)
                 screenshot = stream?.use { BitmapFactory.decodeStream(it) }
                 marks.clear()
             } catch (_: Exception) {
