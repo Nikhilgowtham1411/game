@@ -127,6 +127,7 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
                 putExtra(ScreenCaptureService.EXTRA_LANGUAGE, language)
+                putExtra(ScreenCaptureService.EXTRA_VOICE_ENABLED, voiceEnabled)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) captureContext.startForegroundService(serviceIntent)
             else captureContext.startService(serviceIntent)
