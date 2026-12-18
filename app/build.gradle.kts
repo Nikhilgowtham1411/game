@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.ghostsquad"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
@@ -32,6 +32,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    implementation("com.google.mediapipe:tasks-vision:1.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
