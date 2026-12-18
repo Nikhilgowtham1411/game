@@ -1,4 +1,4 @@
-name: Android CI
+name: Ghost Squad Android CI
 
 on:
   push:
