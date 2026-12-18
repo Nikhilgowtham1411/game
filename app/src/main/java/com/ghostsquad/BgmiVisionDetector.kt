@@ -42,10 +42,25 @@ class BgmiVisionDetector(private val context: Context) {
             val possibleCover = name in COVER_CLASSES
             if (!isPerson && !possibleCover) return@forEach
             val b = detection.boundingBox()
+            val score = category.score()
+            // Reject weak and implausibly large detections. A generic COCO model
+            // can mistake the game scene/HUD for one giant "person" box.
+            val left = (b.left * sx).coerceIn(0f, originalWidth.toFloat())
+            val top = (b.top * sy).coerceIn(0f, originalHeight.toFloat())
+            val right = (b.right * sx).coerceIn(0f, originalWidth.toFloat())
+            val bottom = (b.bottom * sy).coerceIn(0f, originalHeight.toFloat())
+            val boxWidth = (right - left).coerceAtLeast(0f)
+            val boxHeight = (bottom - top).coerceAtLeast(0f)
+            val screenArea = originalWidth.toFloat() * originalHeight.toFloat()
+            val boxAreaRatio = (boxWidth * boxHeight) / screenArea
+            val minimumScore = if (isPerson) 0.65f else 0.60f
+            if (score < minimumScore || boxWidth < originalWidth * 0.015f ||
+                boxHeight < originalHeight * 0.015f || boxAreaRatio > 0.30f ||
+                right <= left || bottom <= top) return@forEach
             found += ScreenDetection(
-                RectF(b.left*sx, b.top*sy, b.right*sx, b.bottom*sy),
+                RectF(left, top, right, bottom),
                 if (isPerson) "PERSON?" else "POSSIBLE COVER",
-                category.score(), isPerson
+                score, isPerson
             )
         }
         return found
