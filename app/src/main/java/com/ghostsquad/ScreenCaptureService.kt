@@ -38,6 +38,7 @@ class ScreenCaptureService : Service() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var language = "English"
+    private var voiceAlertsEnabled = true
     private var lastEnemyAlert = 0L
     private var lastCoverAlert = 0L
     private var lastFrameAt = 0L
@@ -54,6 +55,7 @@ class ScreenCaptureService : Service() {
         if (intent?.action != ACTION_START) return START_NOT_STICKY
 
         language = intent.getStringExtra(EXTRA_LANGUAGE) ?: "English"
+        voiceAlertsEnabled = intent.getBooleanExtra(EXTRA_VOICE_ENABLED, true)
         createNotificationChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Ghost Squad vision assistant")
@@ -184,7 +186,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun speak(message: String) {
-        if (ttsReady) {
+        if (voiceAlertsEnabled && ttsReady) {
             setVoiceLanguage()
             tts?.speak(message, TextToSpeech.QUEUE_ADD, null, "ghost-squad-alert-${System.currentTimeMillis()}")
         }
@@ -230,6 +232,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val EXTRA_LANGUAGE = "capture_language"
+        const val EXTRA_VOICE_ENABLED = "capture_voice_enabled"
         private const val CHANNEL_ID = "ghost_squad_capture"
         private const val NOTIFICATION_ID = 4102
         private const val FRAME_INTERVAL_MS = 600L
