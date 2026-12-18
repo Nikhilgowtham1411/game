@@ -1,6 +1,10 @@
 package com.ghostsquad
 
 import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.app.Activity
+import android.os.Build
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -108,6 +112,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun GhostSquadApp(onSpeak: (String) -> Unit) {
+    val captureContext = LocalContext.current
+    var captureRunning by remember { mutableStateOf(false) }
+    val projectionManager = remember {
+        captureContext.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+    }
+    val capturePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val serviceIntent = Intent(captureContext, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) captureContext.startForegroundService(serviceIntent)
+            else captureContext.startService(serviceIntent)
+            captureRunning = true
+        }
+    }
     var voiceEnabled by remember { mutableStateOf(true) }
     var language by remember { mutableStateOf("English") }
     var selectedMode by remember { mutableStateOf(MarkType.ENEMY) }
@@ -212,6 +235,27 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Read tactical summary") }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("LIVE SCREEN CAPTURE", color = Cyan, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (captureRunning) "Screen capture is active locally. Enemy/cover AI is not active yet."
+                                else "Start Android's official screen-capture permission flow. Frames stay on this device.",
+                                color = Muted, fontSize = 12.sp
+                            )
+                            Button(onClick = {
+                                if (!captureRunning) capturePermission.launch(projectionManager.createScreenCaptureIntent())
+                                else {
+                                    captureContext.stopService(Intent(captureContext, ScreenCaptureService::class.java))
+                                    captureRunning = false
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (captureRunning) "Stop screen capture" else "Start live screen capture")
                             }
                         }
                     }
