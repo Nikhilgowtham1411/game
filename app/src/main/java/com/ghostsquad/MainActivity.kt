@@ -192,6 +192,9 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                                     }
                                 }
                                 Text("Markers placed: ${marks.size}", color = Muted, fontSize = 12.sp)
+                                marks.forEachIndexed { index, mark ->
+                                    Text("${index + 1}. ${mark.type.label} — ${markerDirection(mark.x, mark.y)}", color = mark.type.color, fontSize = 12.sp)
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = { if (marks.isNotEmpty()) marks.removeAt(marks.lastIndex) }) { Text("Undo") }
                                     OutlinedButton(onClick = { marks.clear() }) { Text("Clear") }
@@ -201,7 +204,11 @@ private fun GhostSquadApp(onSpeak: (String) -> Unit) {
                                         val enemies = marks.count { it.type == MarkType.ENEMY }
                                         val covers = marks.count { it.type == MarkType.COVER }
                                         val danger = marks.count { it.type == MarkType.DANGER }
-                                        onSpeak("Tactical board. $enemies enemy markers, $covers cover markers, $danger unsafe markers. Review your route and stay behind cover.")
+                                        val enemyDirections = marks.filter { it.type == MarkType.ENEMY }.map { markerDirection(it.x, it.y) }
+                                        val coverDirections = marks.filter { it.type == MarkType.COVER }.map { markerDirection(it.x, it.y) }
+                                        val enemyCallout = if (enemyDirections.isEmpty()) "No enemy markers" else "Enemy marked: ${enemyDirections.joinToString()}"
+                                        val coverCallout = if (coverDirections.isEmpty()) "No cover markers" else "Cover marked: ${coverDirections.joinToString()}"
+                                        onSpeak("Tactical board. $enemyCallout. $coverCallout. $danger unsafe markers. Use the markers as your visual reference and confirm what you see in game.")
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Read tactical summary") }
@@ -285,4 +292,18 @@ private fun FeatureCard(title: String, description: String, action: () -> Unit, 
             OutlinedButton(onClick = action) { Text(actionLabel) }
         }
     }
+}
+
+private fun markerDirection(x: Float, y: Float): String {
+    val vertical = when {
+        y < 0.33f -> "upper"
+        y > 0.67f -> "lower"
+        else -> "middle"
+    }
+    val horizontal = when {
+        x < 0.33f -> "left"
+        x > 0.67f -> "right"
+        else -> "center"
+    }
+    return if (horizontal == "center") vertical else "$vertical $horizontal"
 }
