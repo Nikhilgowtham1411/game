@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "GhostSquad"
+rootProject.name = "VoicePlay"
 include(":app")
